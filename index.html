@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PromptOps-Benchmark — Automated Prompt Evaluation Pipeline | Hornetsecurity</title>
+    <link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #a855f7;
+            --primary-glow: rgba(168,85,247,0.3);
+            --secondary: #06b6d4;
+            --accent: #f97316;
+            --success: #22c55e;
+            --warning: #eab308;
+            --danger: #ef4444;
+            --bg-dark: #050510;
+            --bg-card: #0d0d1f;
+            --bg-elevated: #16162a;
+            --text-primary: #eef0f6;
+            --text-secondary: #8b8fa8;
+            --text-muted: #5c5f7a;
+            --border: #21213a;
+            --gradient: linear-gradient(135deg, #a855f7 0%, #06b6d4 50%, #f97316 100%);
+        }
+        *{margin:0;padding:0;box-sizing:border-box}
+        body{font-family:'Sora',sans-serif;background:var(--bg-dark);color:var(--text-primary);min-height:100vh;
+            background-image:radial-gradient(ellipse at 30% 90%,rgba(168,85,247,0.06) 0%,transparent 50%),radial-gradient(ellipse at 70% 10%,rgba(6,182,212,0.05) 0%,transparent 50%);}
+        .header{background:linear-gradient(180deg,rgba(168,85,247,0.04) 0%,transparent 100%);border-bottom:1px solid var(--border);padding:0.7rem 2rem;position:sticky;top:0;z-index:100;backdrop-filter:blur(20px)}
+        .header-content{max-width:1800px;margin:0 auto;display:flex;justify-content:space-between;align-items:center}
+        .logo{display:flex;align-items:center;gap:0.75rem}
+        .logo-icon{width:44px;height:44px;background:var(--gradient);border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:1.3rem;position:relative}
+        .logo-icon::after{content:'';position:absolute;inset:-2px;background:var(--gradient);border-radius:13px;z-index:-1;opacity:0.4;filter:blur(8px)}
+        .logo-text{font-size:1.4rem;font-weight:800;background:var(--gradient);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+        .logo-sub{font-size:0.58rem;color:var(--text-secondary);text-transform:uppercase;letter-spacing:3px;font-weight:500}
+        .badges{display:flex;gap:0.4rem;flex-wrap:wrap}
+        .badge{background:var(--bg-card);border:1px solid var(--border);padding:0.3rem 0.65rem;border-radius:6px;font-size:0.62rem;color:var(--text-secondary);font-family:'Fira Code',monospace}
+        .badge.live{background:rgba(34,197,94,0.12);border-color:var(--success);color:var(--success)}
+        .badge.live::before{content:'';display:inline-block;width:6px;height:6px;background:var(--success);border-radius:50%;margin-right:5px;animation:pulse 1.5s infinite}
+        @keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+
+        .main{max-width:1800px;margin:0 auto;padding:1.25rem 2rem}
+        .hero{text-align:center;margin-bottom:1.25rem}
+        .hero h1{font-size:2.2rem;font-weight:800;background:var(--gradient);-webkit-background-clip:text;-webkit-text-fill-color:transparent;margin-bottom:0.3rem}
+        .hero p{color:var(--text-secondary);font-size:0.95rem}
+
+        .workspace{display:grid;grid-template-columns:1fr 380px;gap:1.25rem}
+        @media(max-width:1300px){.workspace{grid-template-columns:1fr}}
+        .card{background:var(--bg-card);border:1px solid var(--border);border-radius:14px;overflow:hidden}
+        .card-header{padding:0.9rem 1.2rem;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;background:linear-gradient(180deg,rgba(22,22,42,0.6) 0%,transparent 100%)}
+        .card-title{font-size:0.85rem;font-weight:700;display:flex;align-items:center;gap:0.5rem}
+        .card-body{padding:1.2rem}
+
+        /* Prompt Variants */
+        .variants{display:flex;flex-direction:column;gap:0.6rem;margin-bottom:1rem}
+        .variant{background:var(--bg-elevated);border:1px solid var(--border);border-radius:10px;padding:0.85rem 1rem;position:relative;transition:all .3s}
+        .variant:hover{border-color:var(--primary)}
+        .variant-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:0.4rem}
+        .variant-label{font-size:0.75rem;font-weight:700;display:flex;align-items:center;gap:0.4rem}
+        .variant-tag{font-size:0.58rem;padding:0.15rem 0.5rem;border-radius:4px;font-family:'Fira Code',monospace;font-weight:600}
+        .variant-tag.baseline{background:rgba(168,85,247,0.2);color:var(--primary)}
+        .variant-tag.optimized{background:rgba(6,182,212,0.2);color:var(--secondary)}
+        .variant-tag.experimental{background:rgba(249,115,22,0.2);color:var(--accent)}
+        .variant-prompt{font-size:0.7rem;color:var(--text-secondary);font-family:'Fira Code',monospace;line-height:1.5;background:var(--bg-dark);border-radius:8px;padding:0.7rem;max-height:80px;overflow-y:auto}
+        .variant-scores{display:grid;grid-template-columns:repeat(4,1fr);gap:0.4rem;margin-top:0.6rem}
+        .variant-score{background:var(--bg-dark);border-radius:6px;padding:0.45rem;text-align:center}
+        .variant-score-val{font-size:0.9rem;font-weight:700;font-family:'Fira Code',monospace}
+        .variant-score-label{font-size:0.52rem;color:var(--text-muted);text-transform:uppercase}
+        .variant.winner{border-color:var(--success);box-shadow:0 0 20px rgba(34,197,94,0.15)}
+        .winner-badge{position:absolute;top:-1px;right:12px;background:var(--success);color:#fff;padding:0.2rem 0.6rem;border-radius:0 0 6px 6px;font-size:0.6rem;font-weight:700}
+
+        .controls{display:flex;gap:0.5rem;margin-bottom:1rem}
+        .btn{flex:1;padding:0.7rem;background:var(--bg-elevated);border:1px solid var(--border);border-radius:9px;color:var(--text-primary);font-family:'Sora',sans-serif;font-size:0.78rem;font-weight:600;cursor:pointer;transition:all .3s;display:flex;align-items:center;justify-content:center;gap:0.45rem}
+        .btn:hover{border-color:var(--primary);background:rgba(168,85,247,0.1)}
+
+        /* Task Selector */
+        .task-selector{display:flex;gap:0.4rem;margin-bottom:1rem;flex-wrap:wrap}
+        .task-btn{padding:0.5rem 0.9rem;background:var(--bg-elevated);border:1px solid var(--border);border-radius:8px;color:var(--text-secondary);font-size:0.72rem;font-weight:600;cursor:pointer;transition:all .3s;font-family:'Sora',sans-serif}
+        .task-btn.active{border-color:var(--primary);background:rgba(168,85,247,0.15);color:var(--primary)}
+        .task-btn:hover{border-color:var(--primary)}
+
+        /* Chart Area */
+        .chart-area{background:var(--bg-elevated);border-radius:12px;padding:1rem;margin-bottom:1rem}
+        .chart-title{font-size:0.8rem;font-weight:600;margin-bottom:0.75rem;display:flex;align-items:center;gap:0.4rem}
+        .chart-canvas{height:200px;position:relative;display:flex;align-items:flex-end;gap:6px;padding:0 0.5rem}
+        .chart-bar-group{flex:1;display:flex;gap:3px;align-items:flex-end;position:relative}
+        .chart-bar{border-radius:4px 4px 0 0;transition:height .8s cubic-bezier(.4,0,.2,1);position:relative;min-width:16px}
+        .chart-bar:hover{opacity:0.85}
+        .chart-bar::after{content:attr(data-val);position:absolute;top:-18px;left:50%;transform:translateX(-50%);font-size:0.55rem;font-family:'Fira Code',monospace;color:var(--text-muted);white-space:nowrap;opacity:0;transition:opacity .2s}
+        .chart-bar:hover::after{opacity:1}
+        .chart-label{position:absolute;bottom:-22px;left:50%;transform:translateX(-50%);font-size:0.55rem;color:var(--text-muted);white-space:nowrap;width:100%;text-align:center}
+        .chart-legend{display:flex;gap:1rem;justify-content:center;margin-top:1.8rem}
+        .legend-item{display:flex;align-items:center;gap:0.3rem;font-size:0.65rem;color:var(--text-secondary)}
+        .legend-dot{width:10px;height:10px;border-radius:3px}
+
+        /* Sidebar */
+        .sidebar{display:flex;flex-direction:column;gap:1rem}
+
+        /* Run History */
+        .run-list{max-height:220px;overflow-y:auto}
+        .run-item{display:flex;gap:0.6rem;padding:0.65rem;background:var(--bg-elevated);border-radius:8px;margin-bottom:0.4rem;animation:slideIn .3s;align-items:center}
+        @keyframes slideIn{from{opacity:0;transform:translateX(-8px)}to{opacity:1;transform:translateX(0)}}
+        .run-icon{font-size:1rem}
+        .run-body{flex:1}
+        .run-title{font-size:0.72rem;font-weight:600}
+        .run-detail{font-size:0.6rem;color:var(--text-muted);font-family:'Fira Code',monospace}
+        .run-result{font-size:0.7rem;font-weight:700;font-family:'Fira Code',monospace}
+
+        /* Drift Monitor */
+        .drift-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:0.5rem}
+        .drift-card{background:var(--bg-elevated);border-radius:10px;padding:0.75rem;text-align:center}
+        .drift-val{font-size:1.3rem;font-weight:700;font-family:'Fira Code',monospace}
+        .drift-label{font-size:0.58rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.5px}
+        .drift-status{font-size:0.6rem;margin-top:0.3rem;font-weight:600}
+        .drift-status.ok{color:var(--success)}
+        .drift-status.warn{color:var(--warning)}
+        .drift-status.alert{color:var(--danger)}
+
+        /* Config */
+        .config-grid{display:flex;flex-direction:column;gap:0.4rem}
+        .config-row{display:flex;justify-content:space-between;align-items:center;padding:0.55rem 0.75rem;background:var(--bg-elevated);border-radius:8px}
+        .config-name{font-size:0.7rem;color:var(--text-secondary)}
+        .config-val{font-size:0.7rem;font-weight:600;font-family:'Fira Code',monospace;color:var(--primary)}
+
+        .toast{position:fixed;bottom:1.5rem;right:1.5rem;background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:0.8rem 1.1rem;display:flex;align-items:center;gap:0.6rem;box-shadow:0 12px 40px rgba(0,0,0,.5);transform:translateY(100px);opacity:0;transition:all .4s cubic-bezier(.4,0,.2,1);z-index:1000}
+        .toast.show{transform:translateY(0);opacity:1}
+        ::-webkit-scrollbar{width:5px}::-webkit-scrollbar-track{background:var(--bg-dark)}::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+    </style>
+</head>
+<body>
+    <header class="header">
+        <div class="header-content">
+            <div class="logo">
+                <div class="logo-icon">🧪</div>
+                <div><div class="logo-text">PromptOps-Benchmark</div><div class="logo-sub">Hornetsecurity PAIR Team • AIESA Project</div></div>
+            </div>
+            <div class="badges">
+                <span class="badge live">Eval Running</span>
+                <span class="badge">A/B Testing</span>
+                <span class="badge">Drift Detection</span>
+                <span class="badge">CI/CD Ready</span>
+            </div>
+        </div>
+    </header>
+
+    <main class="main">
+        <div class="hero">
+            <h1>🧪 Automated Prompt Evaluation & Optimization</h1>
+            <p>Systematic A/B benchmarking of prompt variants across cybersecurity NLP tasks — with regression alerts</p>
+        </div>
+
+        <div class="workspace">
+            <div class="card">
+                <div class="card-header">
+                    <h3 class="card-title">📝 Prompt Variants</h3>
+                    <span style="font-size:0.65rem;color:var(--text-muted);font-family:'Fira Code'" id="taskLabel">Task: Email Classification</span>
+                </div>
+                <div class="card-body">
+                    <div class="task-selector">
+                        <button class="task-btn active" onclick="switchTask(0,this)">📧 Email Classification</button>
+                        <button class="task-btn" onclick="switchTask(1,this)">📋 Threat Summarization</button>
+                        <button class="task-btn" onclick="switchTask(2,this)">💡 Explanation Generation</button>
+                    </div>
+
+                    <div class="variants" id="variants"></div>
+
+                    <div class="controls">
+                        <button class="btn" onclick="runBenchmark()">🚀 Run Benchmark</button>
+                        <button class="btn" onclick="resetBench()">🔄 Reset</button>
+                    </div>
+
+                    <div class="chart-area">
+                        <div class="chart-title">📊 Performance Comparison (100 test samples)</div>
+                        <div class="chart-canvas" id="chartCanvas"></div>
+                        <div class="chart-legend">
+                            <div class="legend-item"><div class="legend-dot" style="background:var(--primary)"></div>Baseline</div>
+                            <div class="legend-item"><div class="legend-dot" style="background:var(--secondary)"></div>Optimized</div>
+                            <div class="legend-item"><div class="legend-dot" style="background:var(--accent)"></div>Experimental</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="sidebar">
+                <div class="card">
+                    <div class="card-header"><h3 class="card-title">📉 Drift Monitor</h3></div>
+                    <div class="card-body">
+                        <div class="drift-grid" id="driftGrid">
+                            <div class="drift-card"><div class="drift-val" id="driftAcc" style="color:var(--success)">—</div><div class="drift-label">Accuracy Δ</div><div class="drift-status ok" id="driftAccSt">Stable</div></div>
+                            <div class="drift-card"><div class="drift-val" id="driftLat" style="color:var(--secondary)">—</div><div class="drift-label">Latency Δ</div><div class="drift-status ok" id="driftLatSt">Stable</div></div>
+                            <div class="drift-card"><div class="drift-val" id="driftCost" style="color:var(--accent)">—</div><div class="drift-label">Cost/Query</div><div class="drift-status ok" id="driftCostSt">Stable</div></div>
+                            <div class="drift-card"><div class="drift-val" id="driftReg" style="color:var(--primary)">—</div><div class="drift-label">Regressions</div><div class="drift-status ok" id="driftRegSt">None</div></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header"><h3 class="card-title">🕐 Run History</h3><span style="font-size:0.62rem;color:var(--text-muted)" id="runCount">0 runs</span></div>
+                    <div class="card-body">
+                        <div class="run-list" id="runList">
+                            <div style="color:var(--text-muted);font-size:0.78rem;text-align:center;padding:1.5rem;">Run a benchmark to see results</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header"><h3 class="card-title">⚙️ Configuration</h3></div>
+                    <div class="card-body">
+                        <div class="config-grid">
+                            <div class="config-row"><span class="config-name">Model</span><span class="config-val">claude-sonnet-4</span></div>
+                            <div class="config-row"><span class="config-name">Test Samples</span><span class="config-val">100</span></div>
+                            <div class="config-row"><span class="config-name">Temperature</span><span class="config-val">0.1</span></div>
+                            <div class="config-row"><span class="config-name">Max Tokens</span><span class="config-val">512</span></div>
+                            <div class="config-row"><span class="config-name">Eval Metric</span><span class="config-val">F1 + Latency</span></div>
+                            <div class="config-row"><span class="config-name">Drift Threshold</span><span class="config-val">±2% accuracy</span></div>
+                            <div class="config-row"><span class="config-name">CI Pipeline</span><span class="config-val">GitHub Actions</span></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <div class="toast" id="toast"><span id="toastIcon">✅</span><div><div style="font-size:0.8rem;font-weight:600" id="toastTitle"></div><div style="font-size:0.65rem;color:var(--text-muted)" id="toastMsg"></div></div></div>
+
+    <script>
+    const tasks = [
+        { name:'Email Classification', label:'📧 Classification',
+          variants:[
+            {name:'Baseline v1.0', tag:'baseline', prompt:'Classify this email as phishing, BEC, spam, or clean. Return only the label.', scores:null},
+            {name:'Optimized v2.3', tag:'optimized', prompt:'You are an expert email security analyst. Analyze the following email for threat indicators including: sender authentication, URL analysis, language patterns, and urgency markers. Classify as: PHISHING, BEC, SPAM, or CLEAN. Provide the label and a confidence score 0-100.', scores:null},
+            {name:'CoT Experimental', tag:'experimental', prompt:'<thinking>Analyze step by step: 1) Check sender domain authenticity 2) Scan URLs for redirects/typosquats 3) Evaluate language for social engineering patterns 4) Check header authentication results</thinking>\nClassify this email. Return JSON: {"label": "...", "confidence": 0-100, "key_indicators": [...]}', scores:null}
+          ],
+          metrics:['Accuracy','F1 Score','Latency','Cost'],
+          baseScores:[[82,79,120,0.002],[91,89,180,0.005],[88,86,310,0.009]]
+        },
+        { name:'Threat Summarization', label:'📋 Summarization',
+          variants:[
+            {name:'Baseline v1.0', tag:'baseline', prompt:'Summarize this threat report in 2-3 sentences.', scores:null},
+            {name:'Optimized v2.1', tag:'optimized', prompt:'As a SOC analyst, provide a concise threat summary covering: attack vector, affected systems, severity (Critical/High/Medium/Low), and recommended immediate actions. Max 100 words.', scores:null},
+            {name:'Structured v0.8', tag:'experimental', prompt:'Generate a structured threat brief:\n- VECTOR: [attack method]\n- IMPACT: [affected scope]\n- SEVERITY: [C/H/M/L]\n- IOCs: [indicators]\n- ACTION: [immediate steps]\nBe precise and actionable.', scores:null}
+          ],
+          metrics:['ROUGE-L','Relevance','Latency','Cost'],
+          baseScores:[[68,72,95,0.003],[84,91,160,0.006],[79,88,220,0.008]]
+        },
+        { name:'Explanation Generation', label:'💡 Explanation',
+          variants:[
+            {name:'Baseline v1.0', tag:'baseline', prompt:'Explain why this email was flagged as suspicious.', scores:null},
+            {name:'User-Friendly v1.5', tag:'optimized', prompt:'Explain to a non-technical user why this email is suspicious. Use simple language, avoid jargon. Highlight the 2-3 most important warning signs. Keep it under 80 words.', scores:null},
+            {name:'Adaptive v0.3', tag:'experimental', prompt:'Generate an explanation calibrated to the user\'s technical level ({level}). For beginners: use analogies and simple terms. For experts: include IOCs, MITRE ATT&CK references, and technical details. Always end with a recommended action.', scores:null}
+          ],
+          metrics:['Clarity','Completeness','Latency','Cost'],
+          baseScores:[[71,65,110,0.003],[92,84,190,0.006],[86,89,280,0.010]]
+        }
+    ];
+
+    let currentTask = 0;
+    let runHistory = [];
+    let benchmarkRun = 0;
+
+    function renderVariants() {
+        const t = tasks[currentTask];
+        document.getElementById('taskLabel').textContent = `Task: ${t.name}`;
+        document.getElementById('variants').innerHTML = t.variants.map((v,i) => `
+            <div class="variant" id="var-${i}">
+                <div class="variant-header">
+                    <span class="variant-label">${v.name}</span>
+                    <span class="variant-tag ${v.tag}">${v.tag}</span>
+                </div>
+                <div class="variant-prompt">${v.prompt.replace(/</g,'&lt;').replace(/>/g,'&gt;')}</div>
+                <div class="variant-scores" id="scores-${i}">
+                    ${t.metrics.map(m => `<div class="variant-score"><div class="variant-score-val" style="color:var(--text-muted)">—</div><div class="variant-score-label">${m}</div></div>`).join('')}
+                </div>
+            </div>
+        `).join('');
+        renderChart([0,0,0,0],[0,0,0,0],[0,0,0,0]);
+    }
+
+    function switchTask(idx, btn) {
+        currentTask = idx;
+        document.querySelectorAll('.task-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        renderVariants();
+    }
+
+    async function runBenchmark() {
+        const t = tasks[currentTask];
+        benchmarkRun++;
+        showToast('🚀','Benchmark Started',`Running ${t.name} eval on 100 samples...`);
+
+        // Animate scores appearing
+        for (let vi = 0; vi < 3; vi++) {
+            const el = document.getElementById(`var-${vi}`);
+            el.style.borderColor = 'var(--primary)';
+            await sleep(400);
+
+            const jitter = () => (Math.random()-0.5)*6;
+            const scores = t.baseScores[vi].map((s,mi) => {
+                if (mi === 3) return +(s + (Math.random()-0.5)*0.003).toFixed(4);
+                if (mi === 2) return Math.round(s + jitter()*5);
+                return +(s + jitter()).toFixed(1);
+            });
+
+            const scoresEl = document.getElementById(`scores-${vi}`);
+            const colors = [
+                scores[0] > 88 ? 'var(--success)' : scores[0] > 80 ? 'var(--warning)' : 'var(--danger)',
+                scores[1] > 86 ? 'var(--success)' : scores[1] > 78 ? 'var(--warning)' : 'var(--danger)',
+                scores[2] < 150 ? 'var(--success)' : scores[2] < 250 ? 'var(--warning)' : 'var(--accent)',
+                scores[3] < 0.005 ? 'var(--success)' : 'var(--warning)'
+            ];
+            scoresEl.innerHTML = t.metrics.map((m,mi) => `<div class="variant-score"><div class="variant-score-val" style="color:${colors[mi]}">${mi===3?'$'+scores[mi]:mi===2?scores[mi]+'ms':scores[mi]+'%'}</div><div class="variant-score-label">${m}</div></div>`).join('');
+
+            t.variants[vi].scores = scores;
+            el.style.borderColor = 'var(--border)';
+            await sleep(200);
+        }
+
+        // Determine winner (highest first metric)
+        let bestIdx = 0;
+        t.variants.forEach((v,i) => { if (v.scores[0] > t.variants[bestIdx].scores[0]) bestIdx = i; });
+        document.getElementById(`var-${bestIdx}`).classList.add('winner');
+        document.getElementById(`var-${bestIdx}`).insertAdjacentHTML('beforeend','<div class="winner-badge">🏆 WINNER</div>');
+
+        // Chart
+        renderChart(
+            t.variants.map(v => v.scores[0]),
+            t.variants.map(v => v.scores[1]),
+            t.variants.map(v => v.scores[2])
+        );
+
+        // Drift
+        const accDelta = (t.variants[1].scores[0] - t.variants[0].scores[0]).toFixed(1);
+        const latDelta = (t.variants[1].scores[2] - t.variants[0].scores[2]);
+        document.getElementById('driftAcc').textContent = (accDelta>0?'+':'')+accDelta+'%';
+        document.getElementById('driftAcc').style.color = accDelta>0?'var(--success)':'var(--danger)';
+        document.getElementById('driftAccSt').textContent = Math.abs(accDelta)<2?'Stable':'Significant Δ';
+        document.getElementById('driftAccSt').className = 'drift-status '+(Math.abs(accDelta)<2?'ok':'warn');
+
+        document.getElementById('driftLat').textContent = (latDelta>0?'+':'')+latDelta+'ms';
+        document.getElementById('driftLat').style.color = latDelta<50?'var(--success)':'var(--warning)';
+        document.getElementById('driftLatSt').textContent = latDelta<50?'Acceptable':'Review';
+        document.getElementById('driftLatSt').className = 'drift-status '+(latDelta<50?'ok':'warn');
+
+        document.getElementById('driftCost').textContent = '$'+t.variants[1].scores[3];
+        document.getElementById('driftCostSt').textContent = t.variants[1].scores[3]<0.008?'Budget OK':'Over budget';
+        document.getElementById('driftCostSt').className = 'drift-status '+(t.variants[1].scores[3]<0.008?'ok':'alert');
+
+        const regressions = t.variants.filter(v => v.scores[0]<t.variants[0].scores[0]).length;
+        document.getElementById('driftReg').textContent = regressions;
+        document.getElementById('driftReg').style.color = regressions===0?'var(--success)':'var(--danger)';
+        document.getElementById('driftRegSt').textContent = regressions===0?'None detected':`${regressions} variant(s)`;
+        document.getElementById('driftRegSt').className = 'drift-status '+(regressions===0?'ok':'alert');
+
+        // Run history
+        addRun(t, bestIdx);
+        showToast('✅','Benchmark Complete',`Winner: ${t.variants[bestIdx].name} (${t.variants[bestIdx].scores[0]}%)`);
+    }
+
+    function renderChart(acc, f1, lat) {
+        const canvas = document.getElementById('chartCanvas');
+        const metrics = tasks[currentTask].metrics.slice(0,3);
+        const maxVals = [100,100,400];
+        const colors = ['var(--primary)','var(--secondary)','var(--accent)'];
+
+        canvas.innerHTML = metrics.map((m,mi) => {
+            const vals = [acc[mi]||0, f1[mi]||0, lat[mi]||0];
+            // Actually use the correct data per metric
+            return '';
+        }).join('');
+
+        // Grouped bars: 3 groups (one per metric), 3 bars each (one per variant)
+        const groups = [
+            { label:metrics[0], vals:[acc[0],acc[1],acc[2]], max:100 },
+            { label:metrics[1], vals:[f1[0],f1[1],f1[2]], max:100 },
+            { label:metrics[2], vals:[lat[0],lat[1],lat[2]], max:400 }
+        ];
+
+        canvas.innerHTML = groups.map((g,gi) => `
+            <div class="chart-bar-group">
+                ${g.vals.map((v,vi) => `<div class="chart-bar" style="height:${(v/g.max)*180}px;background:${colors[vi]}" data-val="${gi===2?v+'ms':v+'%'}"></div>`).join('')}
+                <div class="chart-label">${g.label}</div>
+            </div>
+        `).join('');
+    }
+
+    function addRun(t, winnerIdx) {
+        const list = document.getElementById('runList');
+        if (runHistory.length === 0) list.innerHTML = '';
+        const entry = document.createElement('div');
+        entry.className = 'run-item';
+        entry.innerHTML = `<div class="run-icon">🧪</div><div class="run-body"><div class="run-title">Run #${benchmarkRun} — ${t.name}</div><div class="run-detail">${new Date().toLocaleTimeString()} • 100 samples</div></div><div class="run-result" style="color:var(--success)">${t.variants[winnerIdx].name}</div>`;
+        list.insertBefore(entry, list.firstChild);
+        runHistory.push(benchmarkRun);
+        document.getElementById('runCount').textContent = runHistory.length + ' runs';
+    }
+
+    function resetBench() {
+        tasks[currentTask].variants.forEach(v => v.scores = null);
+        renderVariants();
+        ['driftAcc','driftLat','driftCost','driftReg'].forEach(id => { document.getElementById(id).textContent='—'; document.getElementById(id).style.color='var(--text-muted)'; });
+        ['driftAccSt','driftLatSt','driftCostSt','driftRegSt'].forEach(id => { document.getElementById(id).textContent='Stable'; document.getElementById(id).className='drift-status ok'; });
+        showToast('🔄','Reset','Benchmark data cleared');
+    }
+
+    function showToast(icon,title,msg) {
+        const t=document.getElementById('toast');
+        document.getElementById('toastIcon').textContent=icon;
+        document.getElementById('toastTitle').textContent=title;
+        document.getElementById('toastMsg').textContent=msg;
+        t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),2500);
+    }
+    function sleep(ms){return new Promise(r=>setTimeout(r,ms))}
+
+    renderVariants();
+    </script>
+</body>
+</html>
